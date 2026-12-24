@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#17251e">
+<title>ممالك الظلال — نموذج ثلاثي الأبعاد</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101a17;color:#fff;font-family:system-ui,Arial;touch-action:none}
+#game{position:relative;width:100%;height:100%;overflow:hidden;background:#263c31}
+canvas{display:block;width:100%;height:100%}
+.hud{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none;gap:8px}
+.panel{background:#101a1ddd;border:1px solid #ffffff33;border-radius:12px;padding:8px 11px;font-size:12px;line-height:1.7}
+#mission{position:absolute;top:76px;right:10px;max-width:230px}
+#loading{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#101a1ddd;padding:12px 18px;border-radius:12px;text-align:center;font-size:13px;max-width:85%;pointer-events:none}
+.controls{position:absolute;bottom:18px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:end}
+#pad{width:118px;height:118px;border-radius:50%;border:2px solid #ffffff88;background:#101a1d77;position:relative;touch-action:none}
+#knob{position:absolute;width:44px;height:44px;border-radius:50%;left:35px;top:35px;background:#ffffff99;border:2px solid white}
+.actions{display:flex;gap:9px;align-items:end}
+button{color:white;border:1px solid #ffffff88;background:#263e48e8;border-radius:50%;width:58px;height:58px;font-weight:bold;font-size:12px;touch-action:none}
+#attack{width:70px;height:70px;background:#853c27;border:2px solid #e7c58b}
+#overlay{position:absolute;inset:0;background:linear-gradient(#09151ddd,#101b14f2);display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
+#intro{max-width:370px}
+#start{width:100%;height:auto;border-radius:12px;background:#e5c58b;color:#211b12;padding:14px;font-size:16px;margin-top:12px}
+#toast{position:absolute;top:44%;left:10%;right:10%;text-align:center;color:#ffe0a0;font-weight:bold;text-shadow:0 2px 4px #000;pointer-events:none}
+.small{color:#cbd5d1;font-size:12px}
+#lookhint{position:absolute;top:46%;left:0;right:0;text-align:center;font-size:11px;color:#fff9;pointer-events:none}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="game">
+ <div class="hud">
+  <div class="panel">⚔️ ممالك الظلال<br><span id="area">وادي الشمال</span></div>
+  <div class="panel">❤️ <span id="hp">100</span>%<br>🪙 <span id="gold">0</span></div>
+ </div>
+ <div id="mission" class="panel">📜 المهمة<br><span id="task">استكشف القرية وتوجه إلى القلعة</span></div>
+ <div id="loading">جارٍ تحميل المحرك والشخصية ثلاثية الأبعاد…</div>
+ <div id="lookhint">اسحب على يمين الشاشة لتدوير الكاميرا</div>
+ <div class="controls">
+  <div id="pad"><div id="knob"></div></div>
+  <div class="actions"><button id="sprint">🏃<br>ركض</button><button id="attack">⚔️<br>هجوم</button></div>
+ </div>
+ <div id="toast"></div>
+ <div id="overlay"><div id="intro">
+  <div style="font-size:58px">🏰</div><h1 style="color:#e5c58b;margin:4px">ممالك الظلال</h1>
+  <p>نموذج عالم مفتوح ثلاثي الأبعاد بشخصية محارب مجسّمة وحركات جاهزة.</p>
+  <p class="small">عصا اليسار للحركة · اسحب يمين الشاشة لتدوير الكاميرا · زر الركض والهجوم.</p>
+  <button id="start">ابدأ المغامرة</button>
+  <p class="small">يتطلب اتصالاً بالإنترنت لتحميل مكتبة 3D وملف الشخصية.</p>
+ </div></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { SkeletonUtils } from 'three/addons/utils/SkeletonUtils.js';
+
+const $=s=>document.querySelector(s);
+const game=$('#game');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9ab4c0);
+scene.fog=new THREE.Fog(0x9ab4c0,45,180);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,300);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.15;
+game.insertBefore(renderer.domElement,game.firstChild);
+
+scene.add(new THREE.HemisphereLight(0xdcecff,0x43513a,2.0));
+const sun=new THREE.DirectionalLight(0xffe0b4,2.3);
+sun.position.set(-35,65,-25);sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-65;sun.shadow.camera.right=65;sun.shadow.camera.top=65;sun.shadow.camera.bottom=-65;
+scene.add(sun);
+
+const mat=(color,rough=.9)=>new THREE.MeshStandardMaterial({color,roughness:rough});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(260,260),mat(0x526b43));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;ground.receiveShadow=true;scene.add(ground);
+const road=new THREE.Mesh(new THREE.PlaneGeometry(8,145),mat(0x927b58));road.rotation.x=-Math.PI/2;road.position.set(0,-.045,28);scene.add(road);
+
+function box(x,y,z,sx,sy,sz,color){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m;
+}
+function tree(x,z,s=1){
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18*s,.28*s,2.1*s,7),mat(0x59402b));trunk.position.set(x,1.05*s,z);trunk.castShadow=true;scene.add(trunk);
+ for(let i=0;i<3;i++){const crown=new THREE.Mesh(new THREE.ConeGeometry((1.25-i*.19)*s,2.4*s,7),mat([0x244d35,0x2d613d,0x397148][i]));crown.position.set(x,(2.3+i*.65)*s,z);crown.castShadow=true;scene.add(crown)}
+}
+function house(x,z,color=0x876344){
+ box(x,1.7,z,6,3.4,5,color);
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(4.7,2.5,4),mat(0x49342a));roof.rotation.y=Math.PI/4;roof.position.set(x,4.35,z);roof.castShadow=true;scene.add(roof);
+ box(x,1,z+2.54,1.05,2,.12,0x34251d);
+}
+for(let i=0;i<100;i++){
+ const x=(Math.sin(i*91.7)*.5+.5)*130-65,z=(i*17.37)%150-35;
+ if(Math.abs(x)<7&&z<65)continue;
+ tree(x,z,.65+(i%5)*.13);
+}
+house(-13,18,0x876344);house(13,25,0x79583d);house(-20,34,0x8b704c);house(21,39,0x806044);
+for(let x of [-13,13])for(let z of [83,105]){
+ box(x,9,z,5,18,5,0x747a78);
+ const cap=new THREE.Mesh(new THREE.ConeGeometry(4.2,5,4),mat(0x454b4a));cap.position.set(x,20.5,z);cap.rotation.y=Math.PI/4;scene.add(cap);
+}
+box(0,7,96,25,14,22,0x777c77);
+box(0,2,84,3,4,.7,0x302a24);
+for(let i=0;i<22;i++){let x=-25+i*2.4;box(x,.55,10,.18,1.1,.18,0x62472d)}
+
+const modelURL='https://vinish-models.pages.dev/knights/plate-armour-knight.glb';
+const loader=new GLTFLoader();
+let hero=null,mixer=null,actions={},activeAction=null,enemyModels=[],started=false,moveX=0,moveY=0,sprinting=false,yaw=0,hp=100,gold=0,kills=0,attackCooldown=0,toastTime=0;
+let enemies=[{x:-5,z:17,hp:100,alive:true},{x:8,z:32,hp:100,alive:true},{x:-10,z:48,hp:100,alive:true}];
+const player=new THREE.Group();scene.add(player);player.position.set(0,0,-4);
+
+function setAction(name){
+ if(!mixer||!actions[name]||activeAction===actions[name])return;
+ const next=actions[name];next.reset().fadeIn(.18).play();
+ if(activeAction)activeAction.fadeOut(.18);
+ activeAction=next;
+}
+function makeFallback(){
+ const body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.9,5,9),mat(0x59616a));body.position.y=1.25;player.add(body);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10),mat(0x9b795f));head.position.y=2.1;player.add(head);
+}
+loader.load(modelURL,gltf=>{
+ hero=gltf.scene;
+ hero.scale.setScalar(1);
+ hero.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){o.material.side=THREE.FrontSide}}});
+ const b=new THREE.Box3().setFromObject(hero),size=b.getSize(new THREE.Vector3());
+ hero.position.y-=b.min.y;
+ if(size.y>0)hero.scale.setScalar(1.82/size.y);
+ player.add(hero);
+ mixer=new THREE.AnimationMixer(hero);
+ gltf.animations.forEach(clip=>{actions[clip.name.toLowerCase()]=mixer.clipAction(clip)});
+ const idle=Object.keys(actions).find(k=>k.includes('idle'));
+ if(idle)setAction(idle);
+ enemies.forEach((e,i)=>{
+  const clone=SkeletonUtils.clone(hero);clone.scale.copy(hero.scale);clone.position.set(e.x,0,e.z);clone.rotation.y=Math.PI;
+  clone.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material)o.material=o.material.clone();}});
+  scene.add(clone);const em=new THREE.AnimationMixer(clone);let ea={};gltf.animations.forEach(a=>ea[a.name.toLowerCase()]=em.clipAction(a));
+  enemyModels.push({object:clone,mixer:em,actions:ea,record:e});
+  const idle2=Object.keys(ea).find(k=>k.includes('idle'));if(idle2)ea[idle2].play();
+ });
+ $('#loading').textContent='تم تحميل المحارب ثلاثي الأبعاد!';
+ setTimeout(()=>$('#loading').style.display='none',1800);
+},undefined,err=>{
+ console.error(err);$('#loading').textContent='تعذر تحميل نموذج المحارب. تحقق من الإنترنت ثم أعد فتح الملف.';
+});
+
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function toast(t){$('#toast').textContent=t;toastTime=2.2}
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
+addEventListener('resize',resize);
+
+const pad=$('#pad'),knob=$('#knob');
+function joy(e){const r=pad.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,l=Math.hypot(dx,dy)||1,v=Math.min(1,l/42);moveX=dx/l*v;moveY=-dy/l*v;knob.style.transform=`translate(${moveX*33}px,${-moveY*33}px)`}
+pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);joy(e)});
+pad.addEventListener('pointermove',e=>{if(e.buttons)joy(e)});
+['pointerup','pointercancel','lostpointercapture'].forEach(ev=>pad.addEventListener(ev,()=>{moveX=moveY=0;knob.style.transform=''}));
+$('#sprint').addEventListener('pointerdown',()=>sprinting=true);
+['pointerup','pointercancel','pointerleave'].forEach(ev=>$('#sprint').addEventListener(ev,()=>sprinting=false));
+
+let lookPointer=null,lastLookX=0;
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.clientX>innerWidth*.38){lookPointer=e.pointerId;lastLookX=e.clientX;renderer.domElement.setPointerCapture(e.pointerId)}});
+renderer.domElement.addEventListener('pointermove',e=>{if(lookPointer===e.pointerId){yaw-=(e.clientX-lastLookX)*.006;lastLookX=e.clientX}});
+['pointerup','pointercancel','lostpointercapture'].forEach(ev=>renderer.domElement.addEventListener(ev,()=>lookPointer=null));
+
+function doAttack(){
+ if(!started||attackCooldown>0)return;attackCooldown=.65;
+ const target=enemies.filter(e=>e.alive).sort((a,b)=>Math.hypot(a.x-player.position.x,a.z-player.position.z)-Math.hypot(b.x-player.position.x,b.z-player.position.z))[0];
+ if(target&&Math.hypot(target.x-player.position.x,target.z-player.position.z)<3.5){
+  target.hp-=55;toast('ضربة بالسيف!');
+  if(target.hp<=0){target.alive=false;kills++;gold+=20;const em=enemyModels.find(v=>v.record===target);if(em)em.object.visible=false;toast('هُزم العدو! +20 عملة');}
+ }else toast('اقترب من العدو للهجوم');
+ const slash=Object.keys(actions).find(k=>k.includes('slash')||k.includes('attack'));
+ if(slash)setAction(slash);
+}
+$('#attack').addEventListener('pointerdown',e=>{e.preventDefault();doAttack()});
+$('#start').onclick=()=>{started=true;$('#overlay').style.display='none';toast('تحرك نحو القرية!')};
+
+const clock=new THREE.Clock();
+function update(){
+ const dt=Math.min(clock.getDelta(),.04);
+ if(mixer)mixer.update(dt);
+ enemyModels.forEach(em=>em.mixer.update(dt));
+ if(started&&hero){
+  const moving=Math.hypot(moveX,moveY)>.12;
+  const speed=sprinting?6.4:3.4;
+  if(moving){
+   const forward=-moveY,side=moveX;
+   const vx=Math.sin(yaw)*forward+Math.cos(yaw)*side;
+   const vz=Math.cos(yaw)*forward-Math.sin(yaw)*side;
+   player.position.x=clamp(player.position.x+vx*speed*dt,-48,48);
+   player.position.z=clamp(player.position.z+vz*speed*dt,-18,118);
+   const targetRot=Math.atan2(vx,vz);
+   let diff=Math.atan2(Math.sin(targetRot-player.rotation.y),Math.cos(targetRot-player.rotation.y));
+   player.rotation.y+=diff*Math.min(1,dt*9);
+   const walk=Object.keys(actions).find(k=>k.includes(sprinting?'run':'walk'))||Object.keys(actions).find(k=>k.includes('walk'));
+   if(walk)setAction(walk);
+  }else{const idle=Object.keys(actions).find(k=>k.includes('idle'));if(idle)setAction(idle)}
+  enemies.forEach((e,i)=>{
+   if(!e.alive)return;
+   const dx=player.position.x-e.x,dz=player.position.z-e.z,d=Math.hypot(dx,dz);
+   if(d<13&&d>2.2){e.x+=dx/d*1.05*dt;e.z+=dz/d*1.05*dt;const em=enemyModels[i];if(em){em.object.position.set(e.x,0,e.z);em.object.rotation.y=Math.atan2(dx,dz);const walk=Object.keys(em.actions).find(k=>k.includes('walk'));if(walk){Object.values(em.actions).forEach(a=>a.stop());em.actions[walk].play()}}}
+   if(d<2.1&&Math.random()<.35*dt){hp=Math.max(0,hp-4);$('#hp').textContent=hp}
+  });
+  if(attackCooldown>0)attackCooldown-=dt;
+  $('#gold').textContent=gold;$('#area').textContent=player.position.z>78?'قلعة الشمال':player.position.z>35?'الغابة الشمالية':'قرية الشمال';
+  $('#task').textContent=kills<3?'اهزم قطاع الطرق ('+kills+'/3)':'توجه إلى القلعة القديمة';
+  if(player.position.z>88&&kills>=3)toast('🏆 اكتملت المهمة! أنت حامي المملكة.');
+ }
+ if(toastTime>0){toastTime-=dt;if(toastTime<=0)$('#toast').textContent=''}
+ const distance=8.2,height=4.3;
+ const desired=new THREE.Vector3(
+  player.position.x-Math.sin(yaw)*distance,
+  height,
+  player.position.z-Math.cos(yaw)*distance
+ );
+ camera.position.lerp(desired,.13);
+ const lookAt=new THREE.Vector3(player.position.x,1.25,player.position.z+Math.cos(yaw)*1.4);
+ camera.lookAt(lookAt);
+ renderer.render(scene,camera);
+ requestAnimationFrame(update);
+}
+update();
+</script>
+</body>
+</html>
